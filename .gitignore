@@ -1,0 +1,12 @@
+# Local Python environment and caches
+.venv/
+__pycache__/
+*.py[cod]
+
+# Generated detector artifacts
+outputs/
+
+# macOS / editor metadata
+.DS_Store
+.idea/
+.vscode/
