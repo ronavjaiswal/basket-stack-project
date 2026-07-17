@@ -52,3 +52,8 @@ class CounterConfig:
     # Fallback detector: cluster several nearby rails into one physical band.
     rail_cluster_height: int = 45
     minimum_rails_per_cluster: int = 2
+
+    # PLC connectivity demonstration. ICMP verifies reachability only; it does
+    # not write the count into a PLC tag or register.
+    plc_ip: str = "10.138.12.2"
+    plc_ping_timeout_seconds: float = 2.0

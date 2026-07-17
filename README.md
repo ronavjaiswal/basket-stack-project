@@ -32,6 +32,12 @@ because it should cover only the narrow central zone in which the two front labe
 plates repeat. Coordinates refer to the optionally resized image. `--show` opens
 the result windows; `--save-intermediate` saves every processing mask.
 
+After counting, the OpenCV program sends one ICMP ping to the configured PLC at
+`10.138.12.2` and prints its reachability plus the basket count. Override the
+address with `--plc-ip` or disable the check with `--no-plc-ping`. This proves IP
+reachability only; writing the count into PLC memory requires its industrial
+protocol and a configured tag/register.
+
 ## Detection logic
 
 ### Primary: label plates
@@ -93,3 +99,75 @@ or outside the configured x-range. Rail grouping can fail if rails from adjacent
 baskets overlap vertically or if perspective changes basket height substantially.
 In those cases, perspective rectification or separate near/far spacing bands are
 the next classical-vision improvements; no learned detector is used here.
+
+## YOLO11 alternative
+
+`yolo_basket_counter.py` provides a separate learned detector. The OpenCV method
+remains available unchanged. The YOLO model must be trained on this application;
+the standard COCO-pretrained `yolo11n.pt` model does not contain a basket-layer
+class.
+
+### Annotation rule
+
+Create exactly **one box per physical basket**, using the repeated front label
+plate or front brace band as the target. Name the single class `basket_layer`.
+Do not draw separate boxes around the top rail, bottom rail, QR code, and braces.
+Consistent target geometry is more important than enclosing the entire occluded
+basket.
+
+Use standard YOLO detection labels. Each image has a matching `.txt` file whose
+rows are `class x_center y_center width height`, normalized to 0–1. Class is `0`.
+
+```text
+datasets/wire_baskets/
+├── images/
+│   ├── train/
+│   ├── val/
+│   └── test/
+└── labels/
+    ├── train/
+    ├── val/
+    └── test/
+```
+
+Aim for varied stack heights, lighting, empty/loaded baskets, mild occlusion, and
+the actual fixed production view. Keep frames from the same capture sequence in
+only one split to prevent train/validation leakage.
+
+Install the updated dependencies and train:
+
+```bash
+pip install -r requirements.txt
+
+python yolo_basket_counter.py train \
+  --data basket_dataset.yaml \
+  --model yolo11n.pt \
+  --epochs 100 \
+  --device mps
+```
+
+Use `--device 0` on a CUDA computer or `--device cpu` without a GPU. The default
+checkpoint location is `runs/basket/yolo11n/weights/best.pt`.
+
+Count baskets in an image:
+
+```bash
+python yolo_basket_counter.py predict \
+  --weights runs/basket/yolo11n/weights/best.pt \
+  --image IMG_3.png \
+  --roi 70,330,1390,900 \
+  --output-dir outputs/yolo
+```
+
+Inference filters to class `basket_layer`, merges near-duplicate predictions in
+the same y-band, prints the accepted centers and spacing, and saves
+`yolo_debug.jpg`. Export for deployment if needed:
+
+```bash
+python yolo_basket_counter.py export \
+  --weights runs/basket/yolo11n/weights/best.pt \
+  --format onnx --dynamic
+```
+
+Ultralytics' official documentation covers the [YOLO11 model](https://docs.ultralytics.com/models/yolo11/)
+and [Python train/predict/export APIs](https://docs.ultralytics.com/usage/python/).

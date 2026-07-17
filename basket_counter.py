@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import argparse
+import platform
+import subprocess
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -294,6 +296,22 @@ def choose_best_detection(label_result: DetectionResult,
     return label_result if label_result.trusted else rail_result
 
 
+def ping_plc(ip: str, timeout_seconds: float) -> bool:
+    """Send one ICMP echo request and return whether the PLC replied."""
+    count_flag = "-n" if platform.system().lower() == "windows" else "-c"
+    try:
+        completed = subprocess.run(
+            ["ping", count_flag, "1", ip],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            timeout=max(0.1, timeout_seconds),
+            check=False,
+        )
+    except (FileNotFoundError, subprocess.TimeoutExpired):
+        return False
+    return completed.returncode == 0
+
+
 # Backward-compatible name: now returns grouped rail bands, never raw peak count.
 def detect_layers(processed: Dict[str, np.ndarray], cfg: CounterConfig) -> DetectionResult:
     return detect_layers_from_rails(processed, cfg)
@@ -376,6 +394,9 @@ def build_parser() -> argparse.ArgumentParser:
                         default="auto", help="auto prefers labels, then rail bands")
     parser.add_argument("--show", action="store_true")
     parser.add_argument("--save-intermediate", action="store_true")
+    parser.add_argument("--plc-ip", help="PLC IP for the post-count ICMP ping")
+    parser.add_argument("--no-plc-ping", action="store_true",
+                        help="skip the post-count PLC reachability check")
     return parser
 
 
@@ -429,6 +450,13 @@ def main(argv: Sequence[str] | None = None) -> int:
     print(f"Accepted basket center rows: {result.centers}")
     print(f"Spacing between basket centers: {np.diff(result.centers).tolist()}")
     print(f"Final basket count: {len(result.centers)}")
+    if not args.no_plc_ping:
+        plc_ip = args.plc_ip or cfg.plc_ip
+        reachable = ping_plc(plc_ip, cfg.plc_ping_timeout_seconds)
+        state = "OK" if reachable else "FAIL"
+        detail = "replied to ICMP ping" if reachable else "did not reply to ICMP ping"
+        print(f"PLC communication [{state}]: {plc_ip} {detail}")
+        print(f"Basket count for PLC: {len(result.centers)}")
     print(f"Debug outputs: {args.output_dir.resolve()}")
     if args.show:
         cv2.imshow("Basket detections", debug)

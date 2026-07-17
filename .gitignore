@@ -5,6 +5,11 @@ __pycache__/
 
 # Generated detector artifacts
 outputs/
+runs/
+datasets/
+*.pt
+*.onnx
+*.mlpackage/
 
 # macOS / editor metadata
 .DS_Store

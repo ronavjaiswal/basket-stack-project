@@ -1,0 +1,9 @@
+# YOLO detection dataset. Paths are relative to this YAML file.
+path: datasets/wire_baskets
+train: images/train
+val: images/val
+test: images/test
+
+names:
+  0: basket_layer
+
